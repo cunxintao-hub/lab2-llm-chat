@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qwen3.5 本地聊天 · Lab2</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-100 transition-colors">
+  <div class="flex h-screen flex-col">
+
+    <!-- 顶部栏 -->
+    <header class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 px-5 py-3">
+      <div>
+        <h1 class="text-lg font-semibold">Qwen3.5-0.8B 本地对话</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+          llama.cpp (8080) ← Express 代理 (3001) ← 本页面
+        </p>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="status-dot" class="inline-block h-2.5 w-2.5 rounded-full bg-slate-400"></span>
+        <span id="status-text" class="text-xs text-slate-500 dark:text-slate-400">未连接</span>
+        <button id="theme-toggle"
+          class="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-sm hover:bg-slate-200 dark:hover:bg-slate-700">
+          切换主题
+        </button>
+      </div>
+    </header>
+
+    <!-- 消息区 -->
+    <main id="message-list" class="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+      <div class="message assistant">
+        <div class="bubble">你好，我是本地运行的 Qwen3.5-0.8B。请问有什么可以帮你？</div>
+      </div>
+    </main>
+
+    <!-- 参数配置区 -->
+    <section class="border-t border-slate-200 dark:border-slate-700 px-5 py-3">
+      <div class="params flex flex-wrap items-center gap-5 text-sm">
+        <label class="flex items-center gap-2">
+          <span>temperature</span>
+          <input type="range" id="temperature" min="0" max="1" step="0.1" value="0.7" class="w-36" />
+          <span id="temperature-value" class="w-8 font-mono">0.7</span>
+        </label>
+        <label class="flex items-center gap-2">
+          <span>max_tokens</span>
+          <input type="number" id="max-tokens" value="2048" min="64" max="4096" step="64"
+            class="w-24 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-2 py-1 font-mono" />
+        </label>
+        <button id="clear-btn"
+          class="ml-auto rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-sm hover:bg-slate-200 dark:hover:bg-slate-700">
+          清空对话
+        </button>
+      </div>
+    </section>
+
+    <!-- 输入区 -->
+    <footer class="border-t border-slate-200 dark:border-slate-700 px-5 py-3">
+      <div class="flex items-end gap-3">
+        <textarea id="user-input" rows="2" placeholder="输入消息，Enter 发送，Shift+Enter 换行"
+          class="flex-1 resize-none rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-4 py-2.5 outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+        <button id="send-btn"
+          class="rounded-xl bg-blue-600 px-5 py-2.5 font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+          发送
+        </button>
+      </div>
+      <p class="mt-2 text-xs text-slate-400">模型回复由本地 llama-server 生成，数据不出本机</p>
+    </footer>
+  </div>
+
+  <script src="chat.js"></script>
+</body>
+</html>

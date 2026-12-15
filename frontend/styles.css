@@ -1,0 +1,65 @@
+/* 补充样式：消息气泡与打字光标 */
+.message {
+  display: flex;
+  gap: 10px;
+}
+
+.message .bubble {
+  max-width: 78%;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.65;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+
+.message.user {
+  justify-content: flex-end;
+}
+
+.message.user .bubble {
+  background: #2563eb;
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.message.assistant .bubble {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-bottom-left-radius: 4px;
+}
+
+.dark .message.assistant .bubble {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+/* 流式输出时的闪烁光标 */
+.message.streaming .bubble::after {
+  content: '▋';
+  margin-left: 2px;
+  animation: blink 1s steps(2, start) infinite;
+  opacity: .7;
+}
+
+@keyframes blink {
+  to { visibility: hidden; }
+}
+
+.message.error .bubble {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+.dark .message.error .bubble {
+  background: #451a1a;
+  border-color: #7f1d1d;
+  color: #fca5a5;
+}
+
+/* 滚动条 */
+#message-list::-webkit-scrollbar { width: 8px; }
+#message-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+.dark #message-list::-webkit-scrollbar-thumb { background: #475569; }
