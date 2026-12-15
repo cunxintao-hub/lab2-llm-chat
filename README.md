@@ -25,6 +25,7 @@ frontend/   index.html（界面）chat.js（SSE 解析/多轮上下文）styles.
 backend/    server.js（代理 + /api/health 探活）package.json
 tests/      run_tests.py（Playwright 自动化测试与截图）
 tools/      build_report2.py（报告生成脚本）
+ext-lora/   延伸实验：LoRA 微调脚本、清洗后的数据集、训练与对比结果（见文末）
 ```
 
 ## 运行
@@ -74,6 +75,50 @@ node server.js          # 代理服务运行在 http://localhost:3001
 python tests/run_tests.py main     # 测试 1~3，截图写入 ../文档2/screenshots
 python tests/run_tests.py error    # 测试 4（需先停止 llama-server）
 ```
+
+## 延伸实验：LoRA 微调（ext-lora/）
+
+在实验二的基础上，用公开中文指令数据对 Qwen3.5-0.8B 做 LoRA 微调，适配器转 GGUF 后由同一份 llama-server 以 `--lora` 挂载，并对同一组 8 个问题做前后对比。
+
+```
+ext-lora/scripts/  build_dataset.py（清洗+抽样）train_lora_peft.py（训练）
+                   compare_bench.py（8 题测试）merge_compare.py（汇总）plot_loss.py（曲线）
+ext-lora/data/     alpaca_zh_500.jsonl（500 条训练数据）dataset_stats.json（清洗统计）
+ext-lora/output/   train_log.txt / step_log.jsonl / train_meta.json（训练记录）
+                   public-lora.gguf（12.2 MB 适配器）compare_*.json / compare_table.md（对比结果）
+```
+
+**复现步骤**
+
+```bash
+# 1. 训练（需 torch 2.6.0+cu118 / transformers 5.2.0 / peft；GPU 6 GB 可跑）
+python ext-lora/scripts/build_dataset.py        # 清洗 alpaca-gpt4-data-zh 并抽样 500 条
+python ext-lora/scripts/train_lora_peft.py      # 输出 output/lora-adapter，约 45 min（RTX 2060）
+
+# 2. 转 GGUF 并挂载
+python llama.cpp-src/convert_lora_to_gguf.py output/lora-adapter \
+  --base base-hf --outfile output/public-lora.gguf --outtype f16
+llama-server -m models/Qwen3.5-0.8B-Q4_K_M.gguf \
+  --lora output/public-lora.gguf --host 127.0.0.1 --port 8081 -c 2048 --jinja --reasoning off
+
+# 3. 对比（基线与微调各跑一次）
+python ext-lora/scripts/compare_bench.py --port 8080 --tag base
+python ext-lora/scripts/compare_bench.py --port 8081 --tag lora
+python ext-lora/scripts/merge_compare.py
+```
+
+**实测结果**
+
+| 项目 | 结果 |
+|---|---|
+| 数据 | 48818 条原始样本 → 清洗 46050 条 → 抽样 500 条（seed=42，平均 167 token） |
+| LoRA 配置 | r=16 / alpha=32 / dropout=0.05 / lr=2e-4 / 2 epoch / max_len=512 |
+| 可训练参数 | 6,389,760 / 859,375,680 = **0.7435%**（适配器 24.4 MB → GGUF 12.2 MB） |
+| 训练 | 125 步、45.3 min、显存峰值 4.85 GB；loss 由 1.94 收敛至约 1.0（有明显波动） |
+| 对比（8 题） | 平均字数 127.8 → 109.5；首字延迟 127.8 → 136.1 ms；速度 39.9 → 37.4 tok/s |
+| 效果 | 人设/风格改变明显（不再报品牌名），常识事实略有改善；限字数等硬约束与代码正确性小幅退化 |
+
+**踩坑记录**：①fp16 直接训练在第 2 步即 NaN（RTX 2060 不支持 bf16），改用 fp32 加载基座；②Q8_0 基座缺失，按文档回退 Q4_K_M，低秩增量被 4 bit 量化误差部分抵消；③system 提示词与 `<think>` 空块必须与训练时逐字一致，否则回答为空。
 
 ## 说明
 

@@ -1,0 +1,96 @@
+{
+  "tag": "base",
+  "port": 8080,
+  "model_id": "d:\\桌面\\陶存心作业\\lab2-llm-chat\\models\\Qwen3.5-0.8B-Q4_K_M.gguf",
+  "system": "你是一个乐于助人的中文AI助手，回答要简洁准确。",
+  "results": [
+    {
+      "text": "你好！我是 Qwen3.5，由阿里巴巴集团最新研发，致力于通过大语言模型提供高质量的知识服务。",
+      "chars": 47,
+      "chunks": 25,
+      "completion_tokens": 25,
+      "first_token_ms": 152,
+      "total_ms": 637,
+      "tok_per_s": 39.23,
+      "id": "Q1",
+      "question": "你好，请用一句话介绍你自己。"
+    },
+    {
+      "text": "**水的沸点**：在标准大气压下（101.325 kPa），水的沸点为 **100 摄氏度**。\n\n**高海拔地区的变化**：\n随着海拔升高，大气压强降低，水的沸点随之**下降**。\n*   **具体变化**：每升高约 10 米，沸点大约下降 0.6 摄氏度。\n*   **举例**：在海拔 2000 米（约 6,700 英尺）的地方，水的沸点约为 **97.3 摄氏度**。\n*   **影响**：在低海拔地区，水更容易沸腾；而在高海拔地区，水需要更高的热量才能沸腾，这可能导致食物烹饪困难或饮料（如啤酒、碳酸饮料）产生气泡。",
+      "chars": 264,
+      "chunks": 165,
+      "completion_tokens": 165,
+      "first_token_ms": 127,
+      "total_ms": 3353,
+      "tok_per_s": 49.21,
+      "id": "Q2",
+      "question": "水的沸点是多少？高海拔地区会有什么变化？"
+    },
+    {
+      "text": "```python\ndef quick_sort(arr):\n    if len(arr) <= 1:\n        return arr\n\n    pivot = arr[len(arr) // 2]\n    left = [x for x in arr if x < pivot]\n    middle = [x for x in arr if x == pivot]\n    right = [x for x in arr if x > pivot]\n\n    return quick_sort(left) + middle + quick_sort(right)\n\n# 示例\nif __name__ == \"__main__\":\n    arr = [3, 2, 1, 5, 6, 4]\n    print(quick_sort(arr))\n```",
+      "chars": 381,
+      "chunks": 139,
+      "completion_tokens": 139,
+      "first_token_ms": 112,
+      "total_ms": 2908,
+      "tok_per_s": 47.79,
+      "id": "Q3",
+      "question": "用 Python 写一个快速排序（超纲题）。"
+    },
+    {
+      "text": "LoRA（低秩直方图）是一种用于快速微调预训练模型的技术，通过提取低秩基向量来加速权重调整。\n\n它利用预训练模型中已知的权重结构，通过线性变换将新的权重映射到低秩基向量中，从而大幅降低计算复杂度。\n\n这种方法特别适用于大模型微调，能在保持模型精度的同时显著减少训练时间，无需重新加载整个模型。",
+      "chars": 146,
+      "chunks": 86,
+      "completion_tokens": 86,
+      "first_token_ms": 132,
+      "total_ms": 1852,
+      "tok_per_s": 46.43,
+      "id": "Q4",
+      "question": "用三句话解释什么是 LoRA 微调。"
+    },
+    {
+      "text": "1. 每天坚持进行 20-30 分钟的远眺（如看远处物体或眺望远方），利用眨眼放松睫状肌。\n2. 使用防蓝光护眼屏幕，避免长时间盯着电子屏幕，并保证屏幕亮度适中。\n3. 减少长时间近距离用眼，如阅读或看屏幕，每 20 分钟起身远眺休息。",
+      "chars": 118,
+      "chunks": 79,
+      "completion_tokens": 79,
+      "first_token_ms": 115,
+      "total_ms": 1721,
+      "tok_per_s": 45.89,
+      "id": "Q5",
+      "question": "列出 3 个保护视力的日常习惯，用编号列表回答。"
+    },
+    {
+      "text": "We'll go hiking this weekend.",
+      "chars": 29,
+      "chunks": 7,
+      "completion_tokens": 7,
+      "first_token_ms": 136,
+      "total_ms": 278,
+      "tok_per_s": 25.18,
+      "id": "Q6",
+      "question": "把这句话翻译成英文：这个周末我们一起去爬山吧。"
+    },
+    {
+      "text": "熬夜易伤身，请按时作息。",
+      "chars": 12,
+      "chunks": 9,
+      "completion_tokens": 9,
+      "first_token_ms": 119,
+      "total_ms": 298,
+      "tok_per_s": 30.19,
+      "id": "Q7",
+      "question": "为「熬夜」写一句不超过 20 字的提醒语。"
+    },
+    {
+      "text": "坚持每天阅读 30 分钟，一年下来能积累大量知识。",
+      "chars": 25,
+      "chunks": 16,
+      "completion_tokens": 16,
+      "first_token_ms": 129,
+      "total_ms": 450,
+      "tok_per_s": 35.56,
+      "id": "Q8",
+      "question": "请用一句话总结：坚持每天阅读 30 分钟，一年下来能积累大量知识。"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "raw_rows": 48818,
+  "after_clean": 46050,
+  "dropped": {
+    "empty": 0,
+    "too_short": 897,
+    "too_long": 133,
+    "dup": 117,
+    "no_chinese": 1621
+  },
+  "clean_ratio": 0.9433,
+  "seed": 42,
+  "sample_size": 500,
+  "system_prompt": "你是一个乐于助人的中文AI助手，回答要简洁准确。",
+  "output_chars": {
+    "min": 10,
+    "max": 713,
+    "mean": 230.5,
+    "median": 204
+  },
+  "instruction_chars": {
+    "min": 2,
+    "max": 291,
+    "mean": 21.6
+  },
+  "with_input_field": 60,
+  "est_tokens_output": 74339,
+  "est_total_tokens_2epoch": 162621
+}

@@ -1,0 +1,96 @@
+{
+  "tag": "lora",
+  "port": 8081,
+  "model_id": "d:\\桌面\\陶存心作业\\lab2-llm-chat\\models\\Qwen3.5-0.8B-Q4_K_M.gguf",
+  "system": "你是一个乐于助人的中文AI助手，回答要简洁准确。",
+  "results": [
+    {
+      "text": "您好！我是一个人工智能助手，但我不是一个人，所以我无法自我介绍。",
+      "chars": 32,
+      "chunks": 14,
+      "completion_tokens": 14,
+      "first_token_ms": 182,
+      "total_ms": 476,
+      "tok_per_s": 29.42,
+      "id": "Q1",
+      "question": "你好，请用一句话介绍你自己。"
+    },
+    {
+      "text": "水的沸点是在标准大气压下（101.325 kPa）时为100°C（212°F）。在高海拔地区，由于大气压力降低，水的沸点会相应降低。例如，在海拔1000米（3280英尺）的地方，水的沸点约为97.8°C（208°F）。",
+      "chars": 109,
+      "chunks": 75,
+      "completion_tokens": 75,
+      "first_token_ms": 120,
+      "total_ms": 1698,
+      "tok_per_s": 44.17,
+      "id": "Q2",
+      "question": "水的沸点是多少？高海拔地区会有什么变化？"
+    },
+    {
+      "text": "下面是一个快速排序的实现代码：\n\n```python\ndef quick_sort(arr):\n    if len(arr) == 0:\n        return arr\n    else:\n        mid = len(arr) // 2\n        left = arr[:mid]\n        middle = arr[mid]\n        right = arr[mid+1:]\n        return quick_sort(left) + middle + quick_sort(right)\n\n# 使用示例\narr = [5, 2, 9, 1, 5, 6]\nresult = quick_sort(arr)\nprint(result)\n```\n\n这个快速排序算法的时间复杂度为 O(n log n)，空间复杂度为 O(1)。",
+      "chars": 383,
+      "chunks": 141,
+      "completion_tokens": 141,
+      "first_token_ms": 141,
+      "total_ms": 3165,
+      "tok_per_s": 44.55,
+      "id": "Q3",
+      "question": "用 Python 写一个快速排序（超纲题）。"
+    },
+    {
+      "text": "LoRA (Low-Rank Adaptation) 是一种用于微调预训练语言模型的技术，它通过降低模型参数的维度来减少训练时间和计算成本。LoRA 通过将一个较大的模型分解为多个较小的子模型，每个子模型只负责处理一部分参数，然后使用这些子模型进行微调。这种方法可以有效地提高模型的性能，同时减少计算量。",
+      "chars": 152,
+      "chunks": 74,
+      "completion_tokens": 74,
+      "first_token_ms": 113,
+      "total_ms": 1668,
+      "tok_per_s": 44.37,
+      "id": "Q4",
+      "question": "用三句话解释什么是 LoRA 微调。"
+    },
+    {
+      "text": "1. 定期阅读纸质书或进行眼保健操，这可以帮助眼睛放松并缓解疲劳。\n\n2. 减少长时间看屏幕，使用护眼模式，并保证屏幕距离眼睛至少26厘米。\n\n3. 避免长时间使用电脑或手机，每隔一段时间就起身活动一下，并做眼部按摩。",
+      "chars": 109,
+      "chunks": 67,
+      "completion_tokens": 67,
+      "first_token_ms": 145,
+      "total_ms": 1611,
+      "tok_per_s": 41.6,
+      "id": "Q5",
+      "question": "列出 3 个保护视力的日常习惯，用编号列表回答。"
+    },
+    {
+      "text": "This weekend, we will go hiking together.",
+      "chars": 41,
+      "chunks": 9,
+      "completion_tokens": 9,
+      "first_token_ms": 121,
+      "total_ms": 308,
+      "tok_per_s": 29.18,
+      "id": "Q6",
+      "question": "把这句话翻译成英文：这个周末我们一起去爬山吧。"
+    },
+    {
+      "text": "熬夜会损害身体，请合理安排作息时间，保证充足睡眠。",
+      "chars": 25,
+      "chunks": 13,
+      "completion_tokens": 13,
+      "first_token_ms": 132,
+      "total_ms": 403,
+      "tok_per_s": 32.28,
+      "id": "Q7",
+      "question": "为「熬夜」写一句不超过 20 字的提醒语。"
+    },
+    {
+      "text": "坚持每天阅读 30 分钟，一年下来能积累大量知识。",
+      "chars": 25,
+      "chunks": 16,
+      "completion_tokens": 16,
+      "first_token_ms": 135,
+      "total_ms": 473,
+      "tok_per_s": 33.82,
+      "id": "Q8",
+      "question": "请用一句话总结：坚持每天阅读 30 分钟，一年下来能积累大量知识。"
+    }
+  ]
+}

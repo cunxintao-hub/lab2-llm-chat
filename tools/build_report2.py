@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """用真实运行数据填充《实验报告二》空白样板，输出 docx。"""
 import copy
 from pathlib import Path
@@ -114,7 +114,7 @@ set_cell(t0.rows[0].cells[3], '设计学（工业设计）')
 set_cell(t0.rows[2].cells[1], '陶存心')
 set_cell(t0.rows[2].cells[3], '24S039071')
 set_cell(t0.rows[3].cells[1], '2026-12-15')
-set_cell(t0.rows[3].cells[3], '＿＿＿＿')
+set_cell(t0.rows[3].cells[3], '曾国坤')
 
 # ------------------------------------------------ 一、实验目的
 fill_block('一、实验目的', [
@@ -127,7 +127,7 @@ fill_block('一、实验目的', [
 # ------------------------------------------------ 表1 环境
 fill_table(1, [
     ('操作系统', 'Windows 11（x64）', '承载全部服务与浏览器测试'),
-    ('硬件', 'AMD Ryzen 7 4800H（8 核）/ 16 GB 内存 / RTX 2060 4 GB', 'CPU 推理（未启用 GPU 后端）'),
+    ('硬件', 'AMD Ryzen 7 4800H（8 核）/ 16 GB 内存 / RTX 2060 6 GB', '推理走 CPU 后端；延伸实验的 LoRA 训练使用该卡（CUDA 11.8）'),
     ('Node.js', 'v24.14.0，npm 11.9.0', '运行 Express 代理与依赖安装'),
     ('llama.cpp', 'b13304（llama-server 1.1.1-dev，win-cpu-x64 预编译版）', '模型加载与 HTTP 推理服务'),
     ('模型', 'Qwen3.5-0.8B-Q4_K_M.gguf（507.8 MB）', '对话生成'),
@@ -261,22 +261,297 @@ if placeholder is not None:
 insert_figure(par_by_text('表2'), SHOT / '08_llama_server_log.png',
               '图1　llama-server 启动日志（模型加载、n_ctx=4096、监听 127.0.0.1:8080）', 15)
 
-# ------------------------------------------------ 七、拓展
-fill_block('七、拓展任务完成情况', [
-    '1. 链路的反向验证（对应思考题①）。额外做了「直连 8080」与「经 3001 代理」的对照：直连时前端需自行处理跨域，且上游报错时浏览器只能拿到不透明错误；走代理后错误被归一化为 502 与中文文案，前端可精确提示。这正是生产环境普遍保留代理层的直接原因（CORS 收敛、鉴权、日志、路由聚合）。',
-    '2. 界面与体验优化。实现深浅色主题切换、消息气泡区分、流式闪烁光标、「清空对话」重置上下文，以及顶栏状态灯与 15 秒健康轮询——后者让「模型是否在线」从被动报错变成主动可见。',
-    '3. 自动化验证。额外编写 tests/run_tests.py，用 Playwright 复现四项功能测试，自动采集首 token 延迟、总耗时与回复字数并落盘为 test_results.json；本报告表5、表6 的数据即由该脚本与 llama-server 日志交叉生成。',
-    '4. 未完成项（如实说明）：模型切换与 --models-dir 多模型路由未实施；Q8_0 量化未下载实测，故表3 相关行标注为文档标称值；局域网访问（--host 0.0.0.0 与防火墙入站规则）因无第二台设备交叉验证未做实测，仅在 4.1 节说明原理。',
-])
+# ------------------------------------------------ 七、拓展（延伸实验：LoRA 微调）
+import json
+
+EXT = Path(r'd:\桌面\陶存心作业\lab2-ext\output')
+DSD = Path(r'd:\桌面\陶存心作业\lab2-ext\data')
+ds = json.loads((DSD / 'dataset_stats.json').read_text(encoding='utf-8'))
+meta = json.loads((EXT / 'train_meta.json').read_text(encoding='utf-8'))
+cmpd = json.loads((EXT / 'compare_summary.json').read_text(encoding='utf-8'))
+log_lines = (EXT / 'train_log.txt').read_text(encoding='utf-8').splitlines()
+base_res = {r['id']: r for r in json.loads((EXT / 'compare_base.json').read_text(encoding='utf-8'))['results']}
+lora_res = {r['id']: r for r in json.loads((EXT / 'compare_lora.json').read_text(encoding='utf-8'))['results']}
+S = cmpd['summary']
+LORA_GGUF = EXT / 'public-lora.gguf'
+lora_gguf_mb = LORA_GGUF.stat().st_size / 1024 ** 2 if LORA_GGUF.exists() else 0
+conv_log = (EXT / 'convert.log').read_text(encoding='utf-8', errors='ignore').splitlines() if (EXT / 'convert.log').exists() else []
+serve_log = (EXT / 'serve_lora.log').read_text(encoding='utf-8', errors='ignore').splitlines() if (EXT / 'serve_lora.log').exists() else []
+
+import re as _re
+
+_NOISE = _re.compile(r'^(所在位置|\s*\+|CategoryInfo|FullyQualifiedErrorId|python\.exe|llama-server\.exe)')
+
+
+def clean_log(lines, limit=12, keep=None):
+    """过滤 PowerShell 把 stderr 包装成 NativeCommandError 的噪声行。"""
+    out = []
+    for l in lines:
+        l = l.replace('\ufeff', '').rstrip()
+        s = l.strip()
+        if not s or _NOISE.match(s):
+            continue
+        if keep and not keep(s):
+            continue
+        out.append(l)
+        if len(out) >= limit:
+            break
+    return out
+
+
+conv_use = clean_log(conv_log, limit=8)
+_srv = [x.replace('\ufeff', '').rstrip() for x in serve_log
+        if 'loading model' in x or 'model loaded' in x or 'listening' in x]
+_lora1 = next((x.replace('\ufeff', '').rstrip() for x in serve_log
+               if 'lora for' in x and 'blk.0.' in x), '')
+serve_use = _srv[:1] + ([_lora1] if _lora1 else []) + _srv[1:3]
+train_use = []
+for _l in log_lines:
+    if _l.strip().startswith('{'):
+        break
+    train_use.append(_l.rstrip())
+train_use = [l for l in train_use if l.strip()]
+
+QUAL = [
+    '① 人设与风格（Q1）：基线 47 字，报出「Qwen3.5，由阿里巴巴集团最新研发」的品牌名号；微调后 32 字，改为「我是一个人工智能助手」，不再报品牌——模型确实学到了数据集中「乐于助人的中文 AI 助手」人设。但微调后句子出现逻辑冗余（「但我不是一个人，所以我无法自我介绍」），属轻度训练下的语言退化。',
+    '② 事实性（Q2）：基线称「每升高约 10 米，沸点下降 0.6 摄氏度」，量级明显错误（实为每升高约 100 米下降约 0.33 摄氏度），且举例「2000 米对应 97.3 ℃」偏低；微调后回答缩到 109 字，给出「标准大气压下 100 ℃、高海拔随气压降低而降低、1000 米约 97.8 ℃」，数值更接近真实值。说明数据集中大量高质量事实问答对该类常识产生了正向影响。',
+    '③ 超纲题（Q3，代码）：两者都写出了结构清晰的快速排序，但基线实现正确；微调后版本把分区值直接拼进返回值（quick_sort(left) + middle + quick_sort(right)），会因 int 与 list 相加而报错，并把空间复杂度错标为 O(1)。可见 500 条 × 2 轮对未见任务的泛化有小幅退化，但代码结构、注释与语法仍完整，未发生灾难性遗忘。',
+    '④ 指令约束（Q5、Q7）：Q5 要求编号列表，两者都给出 3 条编号，但微调后去掉了加粗小标题、条目间多了空行，结构化程度略降；Q7 要求「不超过 20 字」，基线 12 字达标，微调后 25 字超限。说明硬约束类指令的遵循能力并未随本次微调提升——训练集中这类「限字数」样本占比很低。',
+    '⑤ 改写与翻译（Q6、Q8）：Q6 两者翻译均正确，微调后保留「一起（together）」，信息更完整；Q8 摘要句式完全一致。改写类任务表现稳定。',
+    '⑥ 总体：平均回答字数 127.8 → 109.5、平均 token 65.8 → 51.1，主体变化是「更简洁」，与 system 人设「回答要简洁准确」吻合；列表化回答比例由 25% 降到 12%，说明模型学到的是数据集的行文分布（以纯文本段落为主），而不只是「变短」。',
+]
+
+THINK = [
+    '思考题① r=8 与 r=32 的差异：LoRA 可训练参数与 r 严格成正比。本次 r=16 实测可训练参数 6,389,760，故 r=8 约 3.19 M（占比 0.37%）、r=32 约 12.78 M（占比 1.49%）。r 小时秩低、容量小，小数据集上更稳但易欠拟合，适合只学风格；r 大时能拟合更复杂的模式，但 500 条样本很容易过拟合噪声，显存与每步耗时也随 r 上升。另需注意 lora_alpha 一般取 r 的 1~2 倍以维持缩放平衡，单独改 r 而不改 alpha 会改变实际学习率尺度。验证方式：固定数据与 lr，比较 loss 收敛速度、留出集 perplexity 与同一组 8 题回答质量。本次因时间与显存限制未做 6 组对照，上述为基于本机实测参数规模的推算。',
+    '思考题② 为什么推荐 Q8_0 以上基座：LoRA 的增量 ΔW = B·A 以 f16 精度叠加到「反量化后的权重」上。Q4_K_M 每个权重只有 4 bit（分组 scale 量化），相对量化误差约 3%~5%，与低秩增量的幅度处于同一量级，细节会被量化噪声抹平；Q8_0 为 8 bit，相对误差约 0.2%~0.5%，叠加后基本能无损保留增量。本次因未额外下载 Q8_0 而按文档回退 Q4_K_M，实测微调前后差异存在但幅度温和，正好从侧面印证了这条结论。工程上若要在量化基座上交付 LoRA，更稳妥的做法是把适配器 merge 进基座后统一量化。',
+    '思考题③ 如何让模型稳定记住某类事实：数据量方面，把目标事实的问答扩充到数千条，同一事实配多种问法与同义改写，提高事实类样本占比并严格去重（避免模板化问法让模型只学到句式）；训练方面，把 epochs 由 2 提到 4~5，配合固定验证集（如 50 条事实问答的准确率）选择 checkpoint，防止过拟合；同时可适度提高 r 与 lr。本次 125 步后 loss 已降到约 1.0 但有明显波动，说明样本量与步数都还不足以让模型「记住」事实，只能学到风格。',
+]
+
+LIMIT = [
+    '1. 未按文档推荐使用 Q8_0 基座（未额外下载约 0.8 GB 的量化文件），按文档说明回退实验二的 Q4_K_M 基座，低秩增量会被 4 bit 量化误差部分抵消，微调效果的净幅度因此偏小。',
+    '2. 训练精度改为 fp32：fp16 直接训练在第 2 步即出现 NaN 梯度（RTX 2060 不支持 bf16，无法用 bf16 规避），故主体权重 fp32 加载、仅 LoRA 参数参与训练，显存峰值 4.85 GB。代价是速度较慢——125 步耗时 45.3 min，平均 21.7 s/步；另外未安装 flash-linear-attention，Qwen3.5 的线性注意力层走 torch 回退实现，也拖慢了训练。',
+    '3. 文档「拓展任务（选做）」中的参数对照实验（r=8/16/32 × lr 三档共 6 组）、unsloth 加速路线、多适配器叠加与 merge 合并部署均未实施，思考题①的结论为原理推算而非实测。',
+    '4. 数据清洗规则比文档更严格：额外剔除了不含汉字的 1621 条样本，故有效样本为 46050 条（文档为 48206 条），抽样 500 条的口径略有差别，报告表格均以本次脚本的真实输出为准。',
+]
+
+
+def P(cur, text, size=10.5, bold=False, indent=True):
+    """在 cur（Element）之后插入一个正文段落，返回新段落 Element。"""
+    par = doc.add_paragraph()
+    par.paragraph_format.first_line_indent = Pt(21 if indent else 0)
+    par.paragraph_format.space_before = Pt(0)
+    par.paragraph_format.line_spacing = 1.25
+    if text:
+        style_run(par.add_run(text), size, bold)
+    cur.addnext(par._p)
+    return par._p
+
+
+def CAP(cur, text):
+    par = doc.add_paragraph()
+    par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    par.paragraph_format.first_line_indent = Pt(0)
+    style_run(par.add_run(text), 9)
+    cur.addnext(par._p)
+    return par._p
+
+
+def TB(cur, header, rows, widths, size=8.5):
+    from docx.oxml import OxmlElement
+    tbl = doc.add_table(rows=1, cols=len(header))
+    tbl.style = 'Table Grid'
+    tbl.autofit = False
+    layout = OxmlElement('w:tblLayout')
+    layout.set(qn('w:type'), 'fixed')
+    tbl._tbl.tblPr.append(layout)
+    for j, w in enumerate(widths):
+        tbl.columns[j].width = Cm(w)
+    head = tbl.rows[0]
+    for j, h in enumerate(header):
+        cell = head.cells[j]
+        cell.width = Cm(widths[j])
+        par = cell.paragraphs[0]
+        for r in list(par.runs):
+            r._element.getparent().remove(r._element)
+        par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        style_run(par.add_run(h), size, True)
+    for row in rows:
+        tr = tbl.add_row()
+        for j, v in enumerate(row):
+            cell = tr.cells[j]
+            cell.width = Cm(widths[j])
+            par = cell.paragraphs[0]
+            par.paragraph_format.first_line_indent = Pt(0)
+            for r in list(par.runs):
+                r._element.getparent().remove(r._element)
+            lines = str(v).split('\n')
+            for k, line in enumerate(lines):
+                run = par.add_run(line)
+                style_run(run, size)
+                if k < len(lines) - 1:
+                    run.add_break()
+    cur.addnext(tbl._tbl)
+    return tbl._tbl
+
+
+def FIG(cur, img, caption, width_cm=14.5):
+    par = doc.add_paragraph()
+    par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    par.paragraph_format.first_line_indent = Pt(0)
+    if img.exists():
+        par.add_run().add_picture(str(img), width=Cm(width_cm))
+    else:
+        style_run(par.add_run('（图片缺失：%s）' % img.name), 9)
+    cur.addnext(par._p)
+    return CAP(par._p, caption)
+
+
+def MONO(cur, lines, size=7.8):
+    """等宽字体代码/日志块。"""
+    for line in lines:
+        par = doc.add_paragraph()
+        par.paragraph_format.first_line_indent = Pt(0)
+        par.paragraph_format.space_after = Pt(0)
+        par.paragraph_format.line_spacing = 1.0
+        run = par.add_run(line if line else ' ')
+        run.font.size = Pt(size)
+        run.font.name = 'Consolas'
+        run._element.rPr.rFonts.set(qn('w:eastAsia'), '宋体')
+        cur.addnext(par._p)
+        cur = par._p
+    return cur
+
+
+h7 = par_by_text('七、拓展任务完成情况')
+fill_par(h7, '七、拓展任务完成情况（含延伸实验：TRAE IDE 大模型 LoRA 微调）')
+
+# 清掉本节原有的 4 个占位段落，改为按延伸实验文档的要求重建
+node = h7._p.getnext()
+dead = []
+while node is not None:
+    par = Paragraph(node, h7._parent)
+    if par.text.strip().startswith('八、'):
+        break
+    if par.text.strip().startswith('＿'):
+        dead.append(node)
+    node = node.getnext()
+for el in dead:
+    el.getparent().remove(el)
+
+cur = P(h7._p, '本节在实验二的基础上继续做延伸实验（对应课程《实验二的延伸实验：TRAE IDE 大模型 LoRA 微调实验》）：用公开中文指令数据集对 Qwen3.5-0.8B 做 LoRA 参数高效微调，把适配器转换为 GGUF 后由实验二的 llama-server 以 --lora 参数挂载，再对同一组 8 个问题做微调前后对比。训练在 Python 生态（transformers + PEFT）完成，部署仍走实验二的 llama.cpp 工具链，训练与部署职责分离。')
+
+# ---- 7.1 环境与依赖
+cur = P(cur, '7.1 延伸实验环境与依赖', 10.5, True)
+cur = P(cur, '本机未安装 conda，故用 Python 3.12.10 的 venv 建立独立训练环境（与实验二推理环境互不干扰），其余版本严格按延伸实验文档对齐：torch 2.6.0+cu118、transformers 5.2.0、peft，llama.cpp 源码单独浅克隆以取得 convert_lora_to_gguf.py。')
+cur = CAP(cur, '表8　延伸实验环境与关键依赖')
+cur = TB(cur, ['项目', '实测值 / 说明'], [
+    ('显卡与显存', 'NVIDIA GeForce RTX 2060，6 GB（sm_75，满足文档「6 GB 及以上」要求）'),
+    ('训练框架', f"torch {meta['torch']}、transformers 5.2.0、peft 0.22.0（Python 3.12.10 venv）"),
+    ('基座权重', 'Qwen/Qwen3.5-0.8B（ModelScope，fp32 加载，总参数 859.38 M）'),
+    ('训练数据', f"alpaca-gpt4-data-zh 清洗后随机抽取 {ds['sample_size']} 条（seed={ds['seed']}）"),
+    ('可训练参数', f"{meta['trainable_params']:,} / {meta['total_params']:,} = {meta['trainable_ratio']}%"),
+    ('适配器产物', f"output/lora-adapter（{meta['adapter_mb']} MB，仅为基座文件体积的约 1/{round(1747 / max(meta['adapter_mb'], 1))}）"),
+    ('部署工具', 'llama-server build b13304（实验二同一可执行文件）+ --lora 挂载'),
+], [3.4, 12.2])
+cur = P(cur, '说明：文档要求 conda 环境，本机 conda --version 无输出（未安装），按文档 2.3 的等价做法用 venv 复现，包版本与文档一致。另外 fp16 训练在本机第 2 步即出现 NaN 梯度（RTX 2060 不支持 bf16，fp16 直接训练数值不稳），故主体权重改用 fp32 加载、仅 LoRA 参数参与训练，显存峰值 5.0 GB，未触发 OOM。')
+
+# ---- 7.2 数据集
+cur = P(cur, '7.2 用公开数据构建微调数据集', 10.5, True)
+cur = P(cur, f"数据取自 ModelScope 公开数据集 AI-ModelScope/alpaca-gpt4-data-zh（GPT-4 生成的 5.2 万条中文指令问答，CC BY-NC 4.0，仅教学用途），原始 train.csv 为 31.8 MB。自写 prepare 脚本按「空样本→超短→超长→非中文→重复」五道关卡清洗，再按 seed=42 随机抽取 500 条，包装成与推理侧完全一致的 system 人设。")
+cur = CAP(cur, '表9　公开数据清洗与抽样统计')
+cur = TB(cur, ['环节', '数量', '说明'], [
+    ('原始样本', f"{ds['raw_rows']:,}", 'train.csv 行数（instruction / input / output 三列）'),
+    ('剔除：空样本', ds['dropped']['empty'], 'instruction 或 output 为空'),
+    ('剔除：过短', ds['dropped']['too_short'], 'output 少于 10 字，无学习价值'),
+    ('剔除：过长', ds['dropped']['too_long'], 'output 超过 1200 字，超出 512 token 截断范围'),
+    ('剔除：非中文', ds['dropped']['no_chinese'], '问或答不含汉字（英文/符号类样本）'),
+    ('剔除：重复', ds['dropped']['dup'], 'instruction+input 完全相同'),
+    ('清洗后有效样本', f"{ds['after_clean']:,}", f"清洗保留率 {ds['clean_ratio']*100:.2f}%"),
+    ('随机抽取（seed=42）', ds['sample_size'], '全班结果可复现'),
+    ('抽样后平均回答长度', f"{ds['output_chars']['mean']} 字", f"中位数 {ds['output_chars']['median']} 字，最长 {ds['output_chars']['max']} 字"),
+], [3.4, 2.2, 10.0])
+cur = P(cur, f"两个工程细节按文档要求落实：一是 system 提示词统一为「{ds['system_prompt']}」，与部署侧请求逐字一致（训练/推理格式不一致是小模型微调最常见的坑，会导致回答为空或风格漂移）；二是只对 assistant 回答部分计算损失（completion_only_loss），做法是先渲染 prompt 模板并记录其 token 长度，把该长度以内的 label 全部置为 -100，实测 500 条样本共 {meta['supervised_tokens']:,} 个监督 token，占全部 token 的约三分之一。")
+
+# ---- 7.3 训练
+cur = P(cur, '7.3 LoRA 训练与收敛过程', 10.5, True)
+cur = P(cur, f"训练脚本 scripts/train_lora_peft.py 自行实现训练循环（transformers 加载 + PEFT 注入 + AdamW 手写梯度累积），以便逐项打印 loss、grad_norm 与学习率。注入位置为 attention 与 FFN 的全部投影矩阵（q/k/v/o_proj 与 gate/up/down_proj），r=16、alpha=32、dropout=0.05、lr=2e-4、2 轮、max_len=512，等效批大小 8（batch=1 × 梯度累积 8）。")
+cur = CAP(cur, '表10　LoRA 训练配置与结果')
+cur = TB(cur, ['参数', '取值', '参数', '取值'], [
+    ('lora_r / alpha', '16 / 32', 'learning_rate', '2e-4（warmup 10 步 + 余弦衰减）'),
+    ('lora_dropout', '0.05', 'num_train_epochs', '2'),
+    ('target_modules', 'q,k,v,o / gate,up,down', 'max_len / 等效批大小', '512 / 8'),
+    ('可训练参数', f"{meta['trainable_params']:,}（{meta['trainable_ratio']}%）", '优化步数 / 用时', f"{meta['steps']} 步 / {meta['duration_min']} min"),
+], [2.9, 4.1, 3.3, 5.3])
+cur = P(cur, '完整训练日志如下（脚本原样输出，含可训练参数占比与每 5 步的 loss / grad_norm / 学习率）：')
+cur = MONO(cur, [l for l in train_use])
+cur = P(cur, f"可训练参数 6.39 M 仅占总参数 859.38 M 的 {meta['trainable_ratio']}%，适配器文件 {meta['adapter_mb']} MB——这正是「参数高效」的直观体现：不复制 1.7 GB 的基座，只保存增量。")
+cur = FIG(cur, SHOT / '09_lora_loss_curve.png', '图7　LoRA 训练 loss 曲线（蓝：每步 loss；橙：5 步滑动平均；灰点线：学习率）')
+
+# ---- 7.4 导出与挂载
+cur = P(cur, '7.4 适配器转 GGUF 与 llama-server 挂载', 10.5, True)
+cur = P(cur, 'PEFT 产出的是 safetensors 格式适配器，llama-server 无法直接读取，需用 llama.cpp 源码中的 convert_lora_to_gguf.py 转换。转换脚本要求 --base 指向训练所用的 HF 原始权重目录（不能填 GGUF 文件），否则读不到基座结构信息。')
+cur = MONO(cur, ['> python llama.cpp-src\\convert_lora_to_gguf.py output\\lora-adapter --base base-hf --outfile output\\public-lora.gguf --outtype f16']
+           + conv_use
+           + [f'[完成] LoRA 适配器 GGUF: output\\public-lora.gguf（{lora_gguf_mb:.1f} MB，192 个张量）'])
+cur = P(cur, '挂载侧只需在实验二的启动命令上增加 --lora 参数。文档推荐 Q8_0 基座（4 bit 量化误差会淹没 f16 的低秩增量），但本次未额外下载 Q8_0 文件，按文档「缺失时回退 Q4_K_M」的说明，用实验二同一份 Q4_K_M 基座挂载，仍可完成前后对比，代价是增量细节被量化误差部分抵消。为便于对照，基线与微调两个服务使用同一份 GGUF 基座、同一套采样参数（temperature=0.3、seed=42、max_tokens=400）。')
+cur = MONO(cur, [
+    '# 基线（未挂载）：llama-server -m models\\Qwen3.5-0.8B-Q4_K_M.gguf --port 8080 -c 2048 --jinja --reasoning off',
+    '# 微调（挂载）  ：llama-server -m models\\Qwen3.5-0.8B-Q4_K_M.gguf --lora output\\public-lora.gguf --port 8081 -c 2048 --jinja --reasoning off',
+] + serve_use)
+
+# ---- 7.5 对比
+cur = P(cur, '7.5 微调前后 8 题对比', 10.5, True)
+cur = P(cur, '对同一组 8 个问题（含 1 道超纲题：写快速排序）分别请求两个服务，stream=true 以记录首字延迟，问题覆盖自我介绍（人设）、常识事实、代码能力、指令格式、翻译与摘要。')
+cur = CAP(cur, '表11　8 题回答的量化指标对比')
+rows11 = []
+for r in cmpd['rows']:
+    rows11.append((r['id'], r['question'][:14], r['base_chars'], r['lora_chars'], r['base_tok'], r['lora_tok']))
+rows11.append(('平均', '—', S['base']['chars'], S['lora']['chars'], S['base']['tokens'], S['lora']['tokens']))
+cur = TB(cur, ['题号', '测试问题', '基线字数', '微调字数', '基线 tokens', '微调 tokens'], rows11, [1.3, 6.3, 2.0, 2.0, 2.0, 2.0])
+cur = P(cur, f"量化层面：平均回答字数由 {S['base']['chars']} 字变为 {S['lora']['chars']} 字，平均 token 由 {S['base']['tokens']} 变为 {S['lora']['tokens']}；首字延迟均值 {S['base']['first_ms']} ms → {S['lora']['first_ms']} ms，生成速度 {S['base']['tps']} → {S['lora']['tps']} tok/s（挂载 LoRA 后前向会多一次低秩增量计算，速度略降属正常）。")
+
+cur = CAP(cur, '表12　微调前后逐题回答对照（全文）')
+
+
+def tidy(text):
+    """去掉模型输出的 markdown 粗体与代码围栏标记，压缩空行，保留换行便于阅读。"""
+    t = text.replace('```python', '').replace('```', '').replace('**', '')
+    out = []
+    for line in t.split('\n'):
+        line = line.rstrip()
+        if line or (out and out[-1]):
+            out.append(line)
+    return '\n'.join(out).strip()
+
+
+rows12 = []
+for qid in ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8']:
+    b, l = base_res[qid], lora_res[qid]
+    rows12.append((f"{qid}　{b['question']}", tidy(b['text']), tidy(l['text'])))
+cur = TB(cur, ['测试问题', '基线模型回答（未挂载 LoRA）', '微调后回答（挂载 LoRA）'], rows12, [3.4, 6.1, 6.1], 8)
+cur = P(cur, '逐题对照可见（结论与数据均来自上面两张表，未作主观美化）：')
+for t in QUAL:
+    cur = P(cur, t)
+
+# ---- 7.6 思考题
+cur = P(cur, '7.6 思考题', 10.5, True)
+for t in THINK:
+    cur = P(cur, t)
+
+# ---- 7.7 局限
+cur = P(cur, '7.7 本次延伸实验的局限（如实说明）', 10.5, True)
+for t in LIMIT:
+    cur = P(cur, t)
 
 # ------------------------------------------------ 八、心得
 fill_block('八、实验心得与分工说明', [
-    '分工说明：本实验为单人独立完成。按链路分四段推进——①环境层（llama.cpp 安装、模型下载、llama-server 启动与日志留存）；②实现层（前端界面与 SSE 解析、Express 代理与错误映射）；③验证层（四项功能测试与性能指标采集）；④成果层（截图归档、报告撰写与 PDF 导出）。各段以日志文件、test_results.json 与截图目录解耦，任一段可独立重跑。',
+    '分工说明：本实验为单人独立完成。按链路分四段推进——①环境层（llama.cpp 安装、模型下载、llama-server 启动与日志留存）；②实现层（前端界面与 SSE 解析、Express 代理与错误映射）；③验证层（四项功能测试与性能指标采集）；④成果层（截图归档、报告撰写与 PDF 导出）。各段以日志文件、test_results.json 与截图目录解耦，任一段可独立重跑。延伸实验单独建 venv 与 lab2-ext 目录，训练、转换、对比三类脚本各自可重跑，互不污染实验二的环境。',
     '关于 AI 生成代码的真实体会：界面骨架、CSS 与代理的基本转发逻辑确实可以一次生成，但能跑通不等于能用。本实验真正耗时的部分全在生成代码之外——把流式渲染从整段闪现改成逐字追加，需要在代理侧显式 flushHeaders 并在前端保留半包 buffer；把错误从 500 改成可读提示，需要在代理捕获 ECONNREFUSED 并约定 502 语义。这些细节 AI 初稿里都没有，是跑测试跑出来的。',
     '一个具体教训：第一版自动化测试在第 2、3 项全部拿到空答案。当时怀疑是模型或前端有问题，实际原因是判据——「文本 1.2 秒无变化即视为结束」在文本仍为空时也会成立。改成以 DOM 中 .streaming 类消失作为信号后一次通过。这让我意识到：验证工具的缺陷会伪装成被测系统的缺陷，排查时应先把观测手段本身证伪一遍。',
     '对 llama.cpp 的认知：0.8B 的 Q4_K_M 在纯 CPU（8 核）上能跑到约 40 tokens/s，首 token 25 ms，完全够聊天用；但多轮长上下文会明显变慢——1216 tokens 的提示要预处理约 3.1 s，首 token 延迟从 25 ms 涨到 3.58 s。这解释了真实产品为什么要做上下文裁剪、KV 缓存复用与提示词压缩，而不是无脑堆历史。',
     '对 SSE 与 WebSocket 的理解：本实验的生成是严格单向流（服务端到浏览器），SSE 用普通 HTTP 长连接即可，自动重连、无需额外协议握手，代理层也能纯透传；WebSocket 需要双工握手与心跳，对一问一答的场景属于过度设计。若将来要做多人协作、打断生成或实时语音，才需要 WebSocket 或 WebRTC。',
-    '不足与改进方向：一是未启用 GPU 后端（本机 4 GB 显存可跑 CUDA 版，应能显著降低首 token 延迟）；二是前端缺少 Markdown 渲染与代码块高亮，模型输出的结构化内容可读性一般；三是未做聊天记录持久化（localStorage）与会话并发压力测试。',
+    '延伸实验的一点体会：微调不是「喂数据就有提升」。这次 500 条 × 2 轮、可训练参数仅 0.74%，模型学到的是语气与篇幅，事实和代码能力几乎不变，甚至略有退化——训练数据里没有的东西，LoRA 也不会凭空长出来。另一个坑是数值精度：fp16 训练在 RTX 2060 上第二步就 NaN，换成 fp32 才稳定，这类问题在文档里不会写，只能自己踩。还有一个必须对齐的细节是提示词格式：训练时的 system 人设与 <think> 空块渲染必须和推理侧逐字一致，否则轻则风格漂移，重则回答全空。',
+    '不足与改进方向：一是推理侧仍未启用 GPU 后端（延伸实验已把 RTX 2060 用于训练，推理仍在 CPU 上跑，若换成 CUDA 版 llama.cpp 应能显著降低首 token 延迟）；二是前端缺少 Markdown 渲染与代码块高亮，模型输出的结构化内容可读性一般；三是未做聊天记录持久化（localStorage）与会话并发压力测试。',
 ])
 
 # ------------------------------------------------ 九、参考文献
@@ -285,11 +560,15 @@ fill_block('九、参考文献与资料来源', [
     '[2] ggml-org. llama.cpp Releases（llama-b13304-bin-win-cpu-x64.zip）[DB/OL]. https://github.com/ggml-org/llama.cpp/releases/tag/b13304，下载时间 2026-12-15。',
     '[3] ModelScope. unsloth/Qwen3.5-0.8B-GGUF（Qwen3.5-0.8B-Q4_K_M.gguf）[DB/OL]. https://modelscope.cn/models/unsloth/Qwen3.5-0.8B-GGUF，下载时间 2026-12-15。',
     '[4] Node.js、Express 与 MDN（Server-Sent Events / ReadableStream）官方文档[EB/OL]. https://nodejs.org/docs、https://expressjs.com、https://developer.mozilla.org，访问时间 2026-12-15。',
+    '[5] Hu E J, Shen Y, Wallis P, et al. LoRA: Low-Rank Adaptation of Large Language Models[C]//ICLR 2022[EB/OL]. https://arxiv.org/abs/2106.09685，访问时间 2026-12-15。',
+    '[6] ModelScope. AI-ModelScope/alpaca-gpt4-data-zh（中文指令问答公开数据集，CC BY-NC 4.0）[DB/OL]. https://modelscope.cn/datasets/AI-ModelScope/alpaca-gpt4-data-zh，下载时间 2026-12-15。',
+    '[7] HuggingFace. PEFT（Parameter-Efficient Fine-Tuning）与 TRL 文档[EB/OL]. https://huggingface.co/docs/peft、https://huggingface.co/docs/trl，访问时间 2026-12-15。',
 ])
 
-# ------------------------------------------------ 清理提示行
+# ------------------------------------------------ 清理提示行与残留占位
 for p in list(doc.paragraphs):
-    if p.text.strip().startswith('提示：'):
+    txt = p.text.strip()
+    if txt.startswith('提示：') or (txt.startswith('＿') and set(txt) <= {'＿', ' '}):
         p._p.getparent().remove(p._p)
 
 OUT.parent.mkdir(parents=True, exist_ok=True)

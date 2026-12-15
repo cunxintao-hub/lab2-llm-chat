@@ -1,0 +1,38 @@
+{
+  "base_model": "Qwen/Qwen3.5-0.8B",
+  "model_class": "Qwen3_5ForConditionalGeneration",
+  "torch": "2.6.0+cu118",
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "trainable_params": 6389760,
+  "total_params": 859375680,
+  "trainable_ratio": 0.7435,
+  "samples": 500,
+  "avg_len": 166.7,
+  "supervised_tokens": 62374,
+  "steps": 125,
+  "duration_min": 45.28,
+  "adapter_mb": 24.41,
+  "cfg": {
+    "r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "lr": 0.0002,
+    "epochs": 2,
+    "max_len": 512,
+    "batch": 1,
+    "grad_accum": 8,
+    "warmup": 10,
+    "seed": 42,
+    "weight_decay": 0.0
+  },
+  "target_modules": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ]
+}

@@ -1,6 +1,8 @@
 # 模型权重（体积大，不随仓库分发）
 models/
 *.gguf
+# 例外：延伸实验的 LoRA 适配器仅 12 MB，作为交付物保留
+!ext-lora/output/public-lora.gguf
 
 # 依赖
 node_modules/
